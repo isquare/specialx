@@ -1,6 +1,72 @@
 import { reactive, computed, watch } from 'vue'
 
-const STORAGE_KEY = 'special_x_mvp_state_v1'
+const STORAGE_KEY = 'special_x_mvp_state_v2'
+
+export const AGE_POLICY = {
+  referenceYear: 2026,
+  M: { label: '남성', shortLabel: '남', minAge: 30, maxAge: 49 },
+  F: { label: '여성', shortLabel: '여', minAge: 25, maxAge: 45 },
+}
+
+export function validateBirthYear(gender, birthYear) {
+  const policy = AGE_POLICY[gender]
+  if (!policy) {
+    return { valid: false, age: null, message: '성별을 선택해주세요.' }
+  }
+  const year = Number(birthYear)
+  if (!Number.isInteger(year) || String(birthYear).trim().length !== 4) {
+    return { valid: false, age: null, message: '태어난 해 4자리를 입력해주세요. (예: 1994)' }
+  }
+  const age = AGE_POLICY.referenceYear - year
+  const minYear = AGE_POLICY.referenceYear - policy.maxAge
+  const maxYear = AGE_POLICY.referenceYear - policy.minAge
+  if (age < policy.minAge || age > policy.maxAge) {
+    return {
+      valid: false,
+      age,
+      minYear,
+      maxYear,
+      message: `${policy.label}은 ${policy.minAge}~${policy.maxAge}세(${minYear}~${maxYear}년생)만 신청 가능합니다. (입력: ${age}세)`,
+    }
+  }
+  return { valid: true, age, minYear, maxYear, message: `${age}세 · 신청 가능` }
+}
+
+export const ID_CHECK_POLICY = {
+  title: '입장 시 신분증 확인 절차 안내',
+  summary:
+    '프라이빗 게더링의 연령 기준 준수 및 본인 확인을 위해 입장 시 실물 또는 모바일 신분증 확인이 필수입니다.',
+  steps: [
+    '입장 전 데스크에서 실물 신분증(여권, 주민등록증, 운전면허증) 또는 정부24/PASS 모바일 신분증을 제시해 주세요.',
+    '사전 신청 시 입력하신 성별 및 태어난 해(출생연도)와 신분증 정보가 일치해야 입장이 승인됩니다.',
+    '신청 가능 연령대(남성 30~49세 / 여성 25~45세) 외 게스트이거나 신분증 미지참·정보 불일치 시 현장에서 입장이 제한되며 환불이 불가합니다.',
+  ],
+}
+
+export const CANCELLATION_POLICY = {
+  basis:
+    '사전 신청 단계에서는 결제(₩0)가 진행되지 않으며, 결제 메일 수령 후 결제를 완료한 시점부터 「소비자분쟁해결기준」(공정거래위원회 고시)에 준하는 아래 취소·환불 규정이 적용됩니다.',
+  guestRules: [
+    { period: '행사 개시(예약일) ~30일 전까지 취소 통보 시', fee: '참가비의 20% 배상 (80% 환불)' },
+    { period: '행사 개시(예약일) 29~10일 전까지 취소 통보 시', fee: '참가비의 30% 배상 (70% 환불)' },
+    { period: '행사 개시(예약일) 9~3일 전까지 취소 통보 시', fee: '참가비의 50% 배상 (50% 환불)' },
+    { period: '행사 개시(예약일) 2일 전 ~ 당일 취소 통보 시', fee: '참가비의 100% 배상 (환불 불가)' },
+  ],
+  hostRules: [
+    { period: '행사 개시 ~30일 전까지 통보 시', fee: '계약금(참가비) 전액 환급' },
+    { period: '행사 개시(예약일) 29~20일 전까지 통보 시', fee: '참가비의 10% 배상' },
+    { period: '행사 개시(예약일) 19~10일 전까지 통보 시', fee: '참가비의 15% 배상' },
+    { period: '행사 개시(예약일) 9~8일 전까지 통보 시', fee: '참가비의 20% 배상' },
+    { period: '행사 개시(예약일) 7~1일 전까지 통보 시', fee: '참가비의 30% 배상' },
+    { period: '행사(예약일) 당일 취소 통보 시', fee: '참가비의 50% 배상' },
+  ],
+  notices: [
+    '천재지변, 전란, 정부의 명령, 운송·공간 등의 파업·휴업 등으로 행사의 목적을 달성할 수 없는 사유로 취소하는 경우 전액 환급됩니다.',
+    '행사 당일 자연재해(태풍, 강풍, 호우 등)로 인한 진행 불가 시 결제하신 상품의 전액(100%) 환불이 가능합니다.',
+    '모든 예약 변경은 기존 예약 취소 후 재신청하셔야 하며, 시점에 따라 위 취소수수료가 발생합니다.',
+    '취소 환불금은 취소수수료를 제외한 금액이 취소 익월 20일에 지급됩니다.',
+  ],
+}
 
 export const BRAND_MEDIA = {
   mainHero:
@@ -162,10 +228,13 @@ function getDefaultData() {
         scheduleId: 'sch_01',
         userId: 'seed_u1',
         userName: 'Yuki Tanaka',
+        nickname: '유키',
+        gender: 'F',
+        birthYear: 1995,
         userEmail: 'yuki.tanaka@example.jp',
         provider: 'line',
-        guests: 2,
-        totalPrice: 178000,
+        guests: 1,
+        totalPrice: 89000,
         status: 'paid', // pre_registered | payment_sent | paid
         note: '위스키 페어링 기대됩니다.',
         createdAt: '2026-12-08T14:20:00+09:00',
@@ -180,10 +249,13 @@ function getDefaultData() {
         scheduleId: 'sch_01',
         userId: 'seed_u2',
         userName: 'Daniel Cho',
+        nickname: '다니엘',
+        gender: 'M',
+        birthYear: 1991,
         userEmail: 'daniel.cho@example.com',
         provider: 'google',
-        guests: 2,
-        totalPrice: 178000,
+        guests: 1,
+        totalPrice: 89000,
         status: 'payment_sent',
         note: '혼자 여행 중인데 글로벌 게스트들과 교류하고 싶어요.',
         createdAt: '2026-12-09T18:10:00+09:00',
@@ -198,12 +270,15 @@ function getDefaultData() {
         scheduleId: 'sch_01',
         userId: 'seed_u3',
         userName: 'Claire Laurent',
+        nickname: '클레어',
+        gender: 'F',
+        birthYear: 1993,
         userEmail: 'claire.l@example.fr',
         provider: 'facebook',
-        guests: 5,
-        totalPrice: 445000,
+        guests: 2,
+        totalPrice: 178000,
         status: 'pre_registered',
-        note: 'Visiting Fukuoka with friends from Paris.',
+        note: 'Visiting Fukuoka with a friend from Paris.',
         createdAt: '2026-12-10T21:05:00+09:00',
         paymentMailSentAt: null,
         paidAt: null,
@@ -211,18 +286,63 @@ function getDefaultData() {
         passCode: null,
       },
       {
+        id: 'RSV-8428',
+        productId: 'fukuoka-highball',
+        scheduleId: 'sch_01',
+        userId: 'seed_u5',
+        userName: 'Kenji Takahashi',
+        nickname: '켄지',
+        gender: 'M',
+        birthYear: 1988,
+        userEmail: 'kenji.t@example.jp',
+        provider: 'line',
+        guests: 1,
+        totalPrice: 89000,
+        status: 'paid',
+        note: 'Looking forward to meeting everyone.',
+        createdAt: '2026-12-11T08:40:00+09:00',
+        paymentMailSentAt: '2026-12-11T09:00:00+09:00',
+        paidAt: '2026-12-11T09:15:00+09:00',
+        paymentMethod: '신용/체크카드 (TEST PG)',
+        passCode: 'SX-FUK-8428',
+      },
+      {
         id: 'RSV-8431',
         productId: 'fukuoka-highball',
         scheduleId: 'sch_02',
         userId: 'seed_u4',
         userName: 'Sora Watanabe',
+        nickname: '소라',
+        gender: 'F',
+        birthYear: 1996,
         userEmail: 'sora.w@example.jp',
         provider: 'line',
-        guests: 3,
-        totalPrice: 267000,
+        guests: 1,
+        totalPrice: 89000,
         status: 'pre_registered',
         note: 'Local designer in Tenjin.',
         createdAt: '2026-12-11T11:15:00+09:00',
+        paymentMailSentAt: null,
+        paidAt: null,
+        paymentMethod: null,
+        passCode: null,
+      },
+      {
+        id: 'RSV-8435',
+        productId: 'fukuoka-highball',
+        scheduleId: 'sch_02',
+        userId: 'seed_u6',
+        userName: 'Joonho Lee',
+        nickname: '준호',
+        gender: 'M',
+        birthYear: 1990,
+        userEmail: 'joonho.lee@example.com',
+        provider: 'google',
+        guests: 1,
+        totalPrice: 89000,
+        status: 'pre_registered',
+        note: '재패니즈 위스키 좋아합니다.',
+        createdAt: '2026-12-12T15:00:00+09:00',
         paymentMailSentAt: null,
         paidAt: null,
         paymentMethod: null,
@@ -349,6 +469,25 @@ export function getScheduleById(scheduleId) {
   return state.schedules.find((s) => s.id === scheduleId) || null
 }
 
+export function getScheduleGenderStats(scheduleId) {
+  const list = state.reservations.filter((r) => r.scheduleId === scheduleId)
+  let male = 0
+  let female = 0
+  for (const r of list) {
+    const count = Number(r.guests || 1)
+    if (r.gender === 'M') male += count
+    else if (r.gender === 'F') female += count
+  }
+  return { male, female, total: male + female }
+}
+
+export function getScheduleRoster(scheduleId) {
+  return state.reservations
+    .filter((r) => r.scheduleId === scheduleId)
+    .slice()
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+}
+
 export function addSchedule({ date, time, capacity, price, paymentOpenDate, edition }) {
   const id = `sch_${Date.now().toString(36)}`
   const newSchedule = {
@@ -383,11 +522,25 @@ export function deleteSchedule(id) {
   }
 }
 
-export function createPreRegistration({ scheduleId, guests, email, note = '' }) {
+export function createPreRegistration({
+  scheduleId,
+  guests,
+  email,
+  nickname,
+  gender,
+  birthYear,
+  note = '',
+}) {
   const sch = getScheduleById(scheduleId)
   if (!sch) throw new Error('유효하지 않은 일정입니다.')
   const remaining = getScheduleRemaining(scheduleId)
   if (guests > remaining) throw new Error('잔여 인원이 부족합니다.')
+
+  const ageCheck = validateBirthYear(gender, birthYear)
+  if (!ageCheck.valid) throw new Error(ageCheck.message)
+
+  const cleanNick = nickname?.trim()
+  if (!cleanNick) throw new Error('표시될 닉네임을 입력해주세요.')
 
   const num = Math.floor(1000 + Math.random() * 9000)
   const reservation = {
@@ -395,7 +548,10 @@ export function createPreRegistration({ scheduleId, guests, email, note = '' }) 
     productId: PRODUCT.id,
     scheduleId,
     userId: state.user?.id || `guest_${num}`,
-    userName: state.user?.name || 'Guest',
+    userName: state.user?.name || cleanNick,
+    nickname: cleanNick,
+    gender,
+    birthYear: Number(birthYear),
     userEmail: email?.trim() || state.user?.email || 'guest@specialx.io',
     provider: state.user?.provider || 'google',
     guests: Number(guests),

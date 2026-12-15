@@ -188,7 +188,7 @@ function statusMeta(status) {
 
           <div>
             <h2 class="text-[17px] font-semibold text-white">{{ PRODUCT.title }}</h2>
-            <div class="flex items-center gap-3 text-[12px] text-zinc-400 mt-1">
+            <div class="flex items-center gap-3 text-[12px] text-zinc-400 mt-1 flex-wrap">
               <span class="flex items-center gap-1">
                 <Calendar class="w-3.5 h-3.5 text-[#E11D38]" />
                 {{ formatKoreanDate(getScheduleById(rsv.scheduleId)?.date) }}
@@ -196,6 +196,12 @@ function statusMeta(status) {
               </span>
               <span>·</span>
               <span>{{ rsv.guests }}명 ({{ formatCurrency(rsv.totalPrice) }})</span>
+              <template v-if="rsv.nickname">
+                <span>·</span>
+                <span class="text-zinc-300">
+                  {{ rsv.nickname }} ({{ rsv.gender === 'M' ? '남' : '여' }} · {{ rsv.birthYear }})
+                </span>
+              </template>
             </div>
           </div>
 

@@ -26,6 +26,7 @@ import {
   deleteSchedule,
   getScheduleBookedCount,
   getScheduleRemaining,
+  getScheduleGenderStats,
   getScheduleById,
   sendPaymentEmail,
   sendPaymentEmailsForSchedule,
@@ -410,6 +411,9 @@ function statusPill(status) {
                   신청 현황:
                   <strong class="text-white">{{ getScheduleBookedCount(sch.id) }}명</strong> /
                   정원 {{ sch.capacity }}명 (잔여 {{ getScheduleRemaining(sch.id) }}석)
+                  <span class="text-sky-300 ml-1">남 {{ getScheduleGenderStats(sch.id).male }}</span>
+                  <span class="text-zinc-600">·</span>
+                  <span class="text-rose-300">여 {{ getScheduleGenderStats(sch.id).female }}</span>
                 </span>
 
                 <div class="flex items-center gap-1.5">
@@ -519,7 +523,20 @@ function statusPill(status) {
               </div>
 
               <div class="flex items-baseline gap-2 flex-wrap">
-                <h3 class="text-[15px] font-semibold text-white">{{ rsv.userName }}</h3>
+                <h3 class="text-[15px] font-semibold text-white">
+                  {{ rsv.nickname || rsv.userName }}
+                </h3>
+                <span
+                  v-if="rsv.gender"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                  :class="
+                    rsv.gender === 'M'
+                      ? 'bg-sky-500/15 text-sky-300'
+                      : 'bg-rose-500/15 text-rose-300'
+                  "
+                >
+                  {{ rsv.gender === 'M' ? '남' : '여' }} · {{ rsv.birthYear }}년생
+                </span>
                 <span class="text-[12.5px] text-zinc-400">{{ rsv.userEmail }}</span>
               </div>
 

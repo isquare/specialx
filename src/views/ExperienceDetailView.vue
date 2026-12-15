@@ -13,15 +13,26 @@ import {
   CheckCircle2,
   Sparkles,
   ChevronRight,
+  ChevronDown,
   ShieldCheck,
+  IdCard,
+  AlertCircle,
+  Users,
+  FileText,
   X,
 } from 'lucide-vue-next'
 import {
   PRODUCT,
+  AGE_POLICY,
+  ID_CHECK_POLICY,
+  CANCELLATION_POLICY,
   state,
   openLoginModal,
   getScheduleRemaining,
   getScheduleBookedCount,
+  getScheduleGenderStats,
+  getScheduleRoster,
+  validateBirthYear,
   createPreRegistration,
   formatKoreanDate,
   formatCurrency,
@@ -33,16 +44,22 @@ const router = useRouter()
 const activeSlide = ref(0)
 const selectedScheduleId = ref(null)
 const guests = ref(1)
+const gender = ref('M')
+const birthYear = ref('')
+const nickname = ref(state.user?.name?.split(' ')[0] || '')
 const email = ref(state.user?.email || '')
 const note = ref('')
+const agreedPolicies = ref(false)
+const showFullRefundRules = ref(false)
 const completedReservation = ref(null)
 
-// Sync email automatically when user logs in
+// Sync email & default nickname automatically when user logs in
 watch(
   () => state.user,
   (u) => {
-    if (u && !email.value) {
-      email.value = u.email
+    if (u) {
+      if (!email.value) email.value = u.email
+      if (!nickname.value) nickname.value = u.name.split(' ')[0]
     }
   },
   { immediate: true }
@@ -87,6 +104,18 @@ const estimatedTotal = computed(() => {
   return unit * guests.value
 })
 
+const birthYearValidation = computed(() => {
+  if (!String(birthYear.value).trim()) return null
+  return validateBirthYear(gender.value, birthYear.value)
+})
+
+const activeGenderRange = computed(() => {
+  const p = AGE_POLICY[gender.value]
+  const minYear = AGE_POLICY.referenceYear - p.maxAge
+  const maxYear = AGE_POLICY.referenceYear - p.minAge
+  return { ...p, minYear, maxYear }
+})
+
 function selectSchedule(sch) {
   if (sch.status !== 'open' || getScheduleRemaining(sch.id) <= 0) return
   selectedScheduleId.value = sch.id
@@ -97,10 +126,24 @@ function submitPreRegistration() {
     showToast('참가 가능한 날짜를 먼저 선택해주세요.')
     return
   }
+  if (!nickname.value.trim()) {
+    showToast('일정 참가자 리스트에 표시될 닉네임을 입력해주세요.')
+    return
+  }
+  const ageCheck = validateBirthYear(gender.value, birthYear.value)
+  if (!ageCheck.valid) {
+    showToast(ageCheck.message)
+    return
+  }
+  if (!agreedPolicies.value) {
+    showToast('입장 시 신분증 확인 및 취소·환불 규정에 동의해주세요.')
+    return
+  }
 
   if (!state.user) {
     openLoginModal((loggedUser) => {
       if (!email.value) email.value = loggedUser.email
+      if (!nickname.value) nickname.value = loggedUser.name.split(' ')[0]
       finalizePreRegistration()
     })
     return
@@ -121,6 +164,9 @@ function finalizePreRegistration() {
       scheduleId: selectedSchedule.value.id,
       guests: guests.value,
       email: targetEmail,
+      nickname: nickname.value,
+      gender: gender.value,
+      birthYear: birthYear.value,
       note: note.value,
     })
     completedReservation.value = rsv
@@ -128,6 +174,13 @@ function finalizePreRegistration() {
   } catch (err) {
     showToast(err.message || '신청 처리 중 오류가 발생했습니다.')
   }
+}
+
+function genderRatioPercent(schId) {
+  const stats = getScheduleGenderStats(schId)
+  if (stats.total === 0) return { malePct: 50, femalePct: 50 }
+  const malePct = Math.round((stats.male / stats.total) * 100)
+  return { malePct, femalePct: 100 - malePct }
 }
 </script>
 
@@ -304,14 +357,72 @@ function finalizePreRegistration() {
       </div>
     </section>
 
-    <!-- Live Schedule Selection (Synced with Admin) -->
+    <!-- Age Limit & ID Verification Procedure Notice -->
+    <section class="px-5 mt-7 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-[11px] font-semibold tracking-[0.22em] text-[#FF3B56] uppercase">
+          Eligibility & ID Check
+        </h2>
+        <span class="text-[11px] text-zinc-500">필수 확인</span>
+      </div>
+
+      <div class="rounded-2xl bg-[#101015] border border-white/[0.08] p-4 space-y-3.5">
+        <!-- Age Restriction Box -->
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <Users class="w-4 h-4 text-[#E11D38]" />
+            <h3 class="text-[13.5px] font-semibold text-white">신청 가능 연령대 안내</h3>
+          </div>
+          <p class="text-[12px] text-zinc-400 leading-relaxed">
+            파티의 분위기와 밸런스를 위해 아래 지정 연령대에 해당하는 게스트만 신청 가능합니다.
+          </p>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <div class="rounded-xl bg-sky-500/8 border border-sky-400/20 px-3 py-2.5">
+              <p class="text-[10.5px] font-semibold text-sky-300 uppercase tracking-wider">Male</p>
+              <p class="text-[14px] font-bold text-white mt-0.5">남성 30 ~ 49세</p>
+              <p class="text-[10.5px] text-zinc-400">1977 ~ 1996년생</p>
+            </div>
+            <div class="rounded-xl bg-rose-500/10 border border-rose-400/25 px-3 py-2.5">
+              <p class="text-[10.5px] font-semibold text-rose-300 uppercase tracking-wider">Female</p>
+              <p class="text-[14px] font-bold text-white mt-0.5">여성 25 ~ 45세</p>
+              <p class="text-[10.5px] text-zinc-400">1981 ~ 2001년생</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="h-px bg-white/[0.06]" />
+
+        <!-- ID Check Procedure -->
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <IdCard class="w-4 h-4 text-[#FF4D67]" />
+            <h3 class="text-[13.5px] font-semibold text-white">{{ ID_CHECK_POLICY.title }}</h3>
+          </div>
+          <p class="text-[12px] text-zinc-300 leading-relaxed">
+            {{ ID_CHECK_POLICY.summary }}
+          </p>
+          <ul class="space-y-1.5 text-[11.5px] text-zinc-400">
+            <li
+              v-for="(step, idx) in ID_CHECK_POLICY.steps"
+              :key="idx"
+              class="flex items-start gap-2 leading-relaxed"
+            >
+              <span class="text-[#E11D38] font-bold shrink-0">0{{ idx + 1 }}</span>
+              <span>{{ step }}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Schedule Selection + Gender Ratio + Ordered Nickname Roster -->
     <section id="schedule-section" class="px-5 mt-8 space-y-3.5">
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-[11px] font-semibold tracking-[0.22em] text-[#FF3B56] uppercase">
-            Select Date
+            Select Date & Roster
           </h2>
-          <p class="text-[17px] font-semibold text-white mt-0.5">신청 가능 일정 선택</p>
+          <p class="text-[17px] font-semibold text-white mt-0.5">신청 가능 일정 · 성비 현황</p>
         </div>
         <router-link
           to="/admin"
@@ -321,16 +432,18 @@ function finalizePreRegistration() {
         </router-link>
       </div>
 
-      <div v-if="sortedSchedules.length === 0" class="rounded-2xl bg-[#101015] border border-white/[0.08] p-6 text-center text-[13px] text-zinc-400">
+      <div
+        v-if="sortedSchedules.length === 0"
+        class="rounded-2xl bg-[#101015] border border-white/[0.08] p-6 text-center text-[13px] text-zinc-400"
+      >
         현재 등록된 일정이 없습니다. 관리자에서 새 일정을 등록해주세요.
       </div>
 
-      <div v-else class="space-y-2.5">
-        <button
+      <div v-else class="space-y-3">
+        <div
           v-for="sch in sortedSchedules"
           :key="sch.id"
           @click="selectSchedule(sch)"
-          :disabled="sch.status !== 'open' || getScheduleRemaining(sch.id) <= 0"
           class="w-full text-left rounded-2xl p-4 border transition-all relative overflow-hidden"
           :class="[
             selectedScheduleId === sch.id
@@ -350,7 +463,7 @@ function finalizePreRegistration() {
                 <span class="text-[12px] font-medium text-zinc-400">{{ sch.time }}</span>
               </div>
               <p class="text-[11.5px] text-zinc-400 mt-1">
-                {{ sch.edition }} · 결제 메일 {{ sch.paymentOpenDate }} 발송 예정
+                {{ sch.edition }} · 결제 메일 {{ sch.paymentOpenDate }} 발송
               </p>
             </div>
 
@@ -375,17 +488,193 @@ function finalizePreRegistration() {
               </span>
 
               <div class="text-[11px] text-zinc-500 mt-1">
-                현재 {{ getScheduleBookedCount(sch.id) }}명 신청
+                총 {{ getScheduleBookedCount(sch.id) }}명 신청
               </div>
             </div>
           </div>
-        </button>
+
+          <!-- Gender Ratio Counter & Bar -->
+          <div class="mt-3 pt-2.5 border-t border-white/[0.06] space-y-1.5">
+            <div class="flex items-center justify-between text-[11.5px]">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 text-sky-300 font-medium">
+                  <span class="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                  남 {{ getScheduleGenderStats(sch.id).male }}명
+                </span>
+                <span class="text-zinc-600">·</span>
+                <span class="inline-flex items-center gap-1 text-rose-300 font-medium">
+                  <span class="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                  여 {{ getScheduleGenderStats(sch.id).female }}명
+                </span>
+              </div>
+              <span class="text-[10.5px] text-zinc-500">
+                {{
+                  getScheduleGenderStats(sch.id).total > 0
+                    ? `성비 ${genderRatioPercent(sch.id).malePct}% : ${genderRatioPercent(sch.id).femalePct}%`
+                    : '첫 신청 대기 중'
+                }}
+              </span>
+            </div>
+
+            <div class="h-1.5 rounded-full bg-white/[0.06] overflow-hidden flex">
+              <template v-if="getScheduleGenderStats(sch.id).total > 0">
+                <div
+                  class="h-full bg-sky-400/80 transition-all duration-300"
+                  :style="{ width: `${genderRatioPercent(sch.id).malePct}%` }"
+                />
+                <div
+                  class="h-full bg-rose-400/85 transition-all duration-300"
+                  :style="{ width: `${genderRatioPercent(sch.id).femalePct}%` }"
+                />
+              </template>
+            </div>
+          </div>
+
+          <!-- Ordered Roster by Nickname (shown for selected schedule or any with applicants) -->
+          <div
+            v-if="selectedScheduleId === sch.id"
+            class="mt-3 pt-3 border-t border-white/[0.08] space-y-2"
+          >
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-semibold text-zinc-300">예약 순서별 참가 게스트 (닉네임)</span>
+              <span class="text-zinc-500">선착순 {{ getScheduleRoster(sch.id).length }}팀</span>
+            </div>
+
+            <div
+              v-if="getScheduleRoster(sch.id).length === 0"
+              class="text-[11.5px] text-zinc-500 py-1"
+            >
+              아직 신청자가 없습니다. 첫 번째 게스트가 되어보세요.
+            </div>
+
+            <div v-else class="flex flex-wrap gap-1.5">
+              <div
+                v-for="(guest, idx) in getScheduleRoster(sch.id)"
+                :key="guest.id"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px]"
+                :class="
+                  guest.gender === 'M'
+                    ? 'bg-sky-500/10 border-sky-400/25 text-sky-100'
+                    : 'bg-rose-500/10 border-rose-400/25 text-rose-100'
+                "
+              >
+                <span class="font-mono text-[10px] opacity-65">#{{ idx + 1 }}</span>
+                <span class="font-semibold">{{ guest.nickname || guest.userName }}</span>
+                <span
+                  class="text-[10px] px-1 rounded"
+                  :class="
+                    guest.gender === 'M'
+                      ? 'bg-sky-400/20 text-sky-200'
+                      : 'bg-rose-400/20 text-rose-200'
+                  "
+                >
+                  {{ guest.gender === 'M' ? '남' : '여' }}
+                </span>
+                <span v-if="guest.guests > 1" class="text-[10px] text-zinc-300">
+                  +{{ guest.guests - 1 }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- Applicant Details (Guest Count + Email for Payment Link) -->
+    <!-- Applicant Details (Gender + Birth Year Only + Nickname + Guests + Email) -->
     <section v-if="selectedSchedule" class="px-5 mt-6 space-y-4">
       <div class="rounded-2xl bg-[#101015] border border-white/[0.08] p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <p class="text-[13.5px] font-semibold text-white">신청자 정보 입력</p>
+          <span class="text-[11px] text-[#FF5C74]">태어난 해만 입력</span>
+        </div>
+
+        <!-- Gender Selector -->
+        <div class="space-y-1.5">
+          <label class="text-[12px] font-medium text-zinc-300">성별 선택 (연령 기준 적용)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              @click="gender = 'M'"
+              class="h-11 rounded-xl border text-[13px] font-semibold transition flex flex-col items-center justify-center cursor-pointer"
+              :class="
+                gender === 'M'
+                  ? 'bg-sky-500/15 border-sky-400 text-white'
+                  : 'bg-[#09090D] border-white/10 text-zinc-400 hover:border-white/20'
+              "
+            >
+              <span>남성 (30 ~ 49세)</span>
+            </button>
+            <button
+              type="button"
+              @click="gender = 'F'"
+              class="h-11 rounded-xl border text-[13px] font-semibold transition flex flex-col items-center justify-center cursor-pointer"
+              :class="
+                gender === 'F'
+                  ? 'bg-rose-500/15 border-rose-400 text-white'
+                  : 'bg-[#09090D] border-white/10 text-zinc-400 hover:border-white/20'
+              "
+            >
+              <span>여성 (25 ~ 45세)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Birth Year Only + Nickname -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label class="text-[12px] font-medium text-zinc-300">
+              태어난 해 <span class="text-[#FF4D67]">*</span>
+            </label>
+            <input
+              v-model="birthYear"
+              type="number"
+              inputmode="numeric"
+              :min="activeGenderRange.minYear"
+              :max="activeGenderRange.maxYear"
+              :placeholder="`${activeGenderRange.minYear}~${activeGenderRange.maxYear}`"
+              class="w-full h-11 px-3.5 rounded-xl bg-[#09090D] border focus:outline-none text-[13.5px] text-white placeholder:text-zinc-600 transition"
+              :class="
+                birthYearValidation && !birthYearValidation.valid
+                  ? 'border-red-500 focus:border-red-400'
+                  : 'border-white/10 focus:border-[#E11D38]'
+              "
+            />
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-[12px] font-medium text-zinc-300">
+              닉네임 <span class="text-[#FF4D67]">*</span>
+            </label>
+            <input
+              v-model="nickname"
+              type="text"
+              maxlength="16"
+              placeholder="일정표에 표시될 이름"
+              class="w-full h-11 px-3.5 rounded-xl bg-[#09090D] border border-white/10 focus:border-[#E11D38] focus:outline-none text-[13.5px] text-white placeholder:text-zinc-600 transition"
+            />
+          </div>
+        </div>
+
+        <!-- Live Age Validation Feedback -->
+        <div
+          v-if="birthYearValidation"
+          class="rounded-xl px-3 py-2 text-[11.5px] flex items-center gap-2 border"
+          :class="
+            birthYearValidation.valid
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+              : 'bg-red-500/10 border-red-500/30 text-red-300'
+          "
+        >
+          <CheckCircle2 v-if="birthYearValidation.valid" class="w-3.5 h-3.5 shrink-0" />
+          <AlertCircle v-else class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ birthYearValidation.message }}</span>
+        </div>
+        <p v-else class="text-[11px] text-zinc-500">
+          {{ activeGenderRange.label }}은 {{ activeGenderRange.minAge }}~{{ activeGenderRange.maxAge }}세({{ activeGenderRange.minYear }}~{{ activeGenderRange.maxYear }}년생)만 신청 가능합니다.
+        </p>
+
+        <div class="h-px bg-white/[0.06]" />
+
         <!-- Guest Count -->
         <div class="flex items-center justify-between">
           <div>
@@ -394,6 +683,7 @@ function finalizePreRegistration() {
           </div>
           <div class="flex items-center gap-3">
             <button
+              type="button"
               @click="guests = Math.max(1, guests - 1)"
               class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
               aria-label="인원 감소"
@@ -402,6 +692,7 @@ function finalizePreRegistration() {
             </button>
             <span class="w-6 text-center text-[15px] font-semibold text-white">{{ guests }}</span>
             <button
+              type="button"
               @click="guests = Math.min(maxGuests, guests + 1)"
               class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
               aria-label="인원 증가"
@@ -442,6 +733,79 @@ function finalizePreRegistration() {
             class="w-full h-10 px-3.5 rounded-xl bg-[#09090D] border border-white/10 focus:border-[#E11D38] focus:outline-none text-[13px] text-white placeholder:text-zinc-600 transition"
           />
         </div>
+      </div>
+
+      <!-- Cancellation & Refund Policy Notice (Based on FTC Consumer Dispute Resolution Standards) -->
+      <div class="rounded-2xl bg-[#101015] border border-white/[0.08] p-4 space-y-3">
+        <button
+          type="button"
+          @click="showFullRefundRules = !showFullRefundRules"
+          class="w-full flex items-center justify-between text-left cursor-pointer"
+        >
+          <div class="flex items-center gap-2">
+            <FileText class="w-4 h-4 text-[#E11D38]" />
+            <div>
+              <p class="text-[13.5px] font-semibold text-white">취소 · 환불 규정 안내</p>
+              <p class="text-[11px] text-zinc-400">소비자분쟁해결기준(공정거래위원회 고시) 준용</p>
+            </div>
+          </div>
+          <ChevronDown
+            class="w-4 h-4 text-zinc-400 transition-transform"
+            :class="showFullRefundRules ? 'rotate-180' : ''"
+          />
+        </button>
+
+        <p class="text-[11.5px] text-zinc-300 leading-relaxed bg-white/[0.03] border border-white/[0.06] rounded-xl p-3">
+          {{ CANCELLATION_POLICY.basis }}
+        </p>
+
+        <!-- Summary Always Visible: Guest Cancellation Rules -->
+        <div class="space-y-1.5 text-[11.5px]">
+          <p class="font-semibold text-zinc-200">1. 신청자(게스트)의 취소 요청 시</p>
+          <div
+            v-for="rule in CANCELLATION_POLICY.guestRules"
+            :key="rule.period"
+            class="flex items-center justify-between gap-2 py-1 border-b border-white/[0.05] last:border-0"
+          >
+            <span class="text-zinc-400">{{ rule.period }}</span>
+            <span class="text-zinc-200 font-medium text-right shrink-0">{{ rule.fee }}</span>
+          </div>
+        </div>
+
+        <!-- Expandable Full Details: Host Liability & Special Notices -->
+        <div v-if="showFullRefundRules" class="space-y-3 pt-2 border-t border-white/[0.07]">
+          <div class="space-y-1.5 text-[11.5px]">
+            <p class="font-semibold text-zinc-200">2. 주최측 귀책사유로 취소하는 경우 (손해배상)</p>
+            <div
+              v-for="rule in CANCELLATION_POLICY.hostRules"
+              :key="rule.period"
+              class="flex items-center justify-between gap-2 py-1 border-b border-white/[0.05] last:border-0"
+            >
+              <span class="text-zinc-400">{{ rule.period }}</span>
+              <span class="text-zinc-200 font-medium text-right shrink-0">{{ rule.fee }}</span>
+            </div>
+          </div>
+
+          <ul class="space-y-1 text-[11px] text-zinc-400 leading-relaxed pt-1">
+            <li v-for="(n, idx) in CANCELLATION_POLICY.notices" :key="idx">
+              * {{ n }}
+            </li>
+          </ul>
+        </div>
+
+        <!-- Required Policy Agreement Checkbox -->
+        <label
+          class="flex items-start gap-2.5 pt-2 border-t border-white/[0.06] cursor-pointer select-none"
+        >
+          <input
+            v-model="agreedPolicies"
+            type="checkbox"
+            class="mt-0.5 w-4 h-4 accent-[#D91E36] rounded cursor-pointer shrink-0"
+          />
+          <span class="text-[12px] text-zinc-200 leading-snug">
+            <strong class="text-[#FF5C74]">[필수]</strong> 입장 시 신분증 확인 절차, 신청 가능 연령대(남 30~49세 / 여 25~45세) 및 취소·환불 규정을 모두 확인하고 동의합니다.
+          </span>
+        </label>
       </div>
     </section>
 
@@ -518,6 +882,12 @@ function finalizePreRegistration() {
             <div class="flex justify-between">
               <span class="text-zinc-400">신청 번호</span>
               <span class="text-white font-mono font-medium">{{ completedReservation.id }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-zinc-400">닉네임 / 성별 · 출생연도</span>
+              <span class="text-white font-medium">
+                {{ completedReservation.nickname }} ({{ completedReservation.gender === 'M' ? '남' : '여' }} · {{ completedReservation.birthYear }}년생)
+              </span>
             </div>
             <div class="flex justify-between">
               <span class="text-zinc-400">선택 일정</span>
